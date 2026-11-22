@@ -11,34 +11,21 @@ class TokenData(BaseModel):
 
 
 async def EncodeToken(Data:TokenData,env:Settings):
-    try:
-        encoded_jwt = jwt.encode(Data,env.secret_key,algorithm="HS256")
-        return encoded_jwt
-    except Exception as e:
-        print("error this- ",e)
-        return "Error"
+    encoded_jwt = jwt.encode(Data,env.secret_key,algorithm="HS256")
+    return encoded_jwt
+
 
 
 async def DecodeToken(token:str,env:Settings):
     print(token)
-    try:
-        decoded_jwt = jwt.decode(token,env.secret_key,algorithms=["HS256"])
-        return decoded_jwt
-    except Exception as e:
-        print(e)
-        return e 
-
-
+    decoded_jwt = jwt.decode(token,env.secret_key,algorithms=["HS256"])
+    return decoded_jwt
+    
 
 
 async def DecodeRefreshToken(token:str,env:Settings):
-    print(token)
-    try:
-        decoded_jwt = jwt.decode(token,env.secret_key,algorithms=["HS256"])
-        return decoded_jwt
-    except Exception as e:
-        print(e)
-        return 'DecodeError'
+    decoded_jwt = jwt.decode(token,env.secret_key,algorithms=["HS256"])
+    return decoded_jwt
 
 
 
