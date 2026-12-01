@@ -39,7 +39,6 @@ def mainRoute():
 
 
 
-
 @app.post("/api/email",dependencies=[Depends(VerifyInternalToken)])
 async def SendEmail(EmailCred:EmailCred,Req:Request,background_tasks:BackgroundTasks):
     new_obj = {

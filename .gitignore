@@ -12,3 +12,5 @@ venv/
 .venv/
 .env
 .vscode/
+uploads/
+temp_upload/

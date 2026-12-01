@@ -1,0 +1,29 @@
+[project]
+name = "uploadservice"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Shubhankar Marathe", email = "shubhankarsourabhmarathe@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi[standard]>=0.141.1",
+    "httpx>=0.28.1",
+    "phonenumbers>=9.0.38",
+    "pyjwt>=2.13.0",
+    "redis>=8.1.0",
+    "pymysql>=1.2.0",
+    "sqlmodel>=0.0.39",
+    "authlib>=1.9.1",
+    "google-auth>=2.62.0",
+    "requests>=2.34.2",
+    "bullmq>=3.6.2",
+]
+
+[project.scripts]
+uploadservice = "uploadservice:main"
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"

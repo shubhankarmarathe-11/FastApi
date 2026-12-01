@@ -8,6 +8,12 @@ class BlackListTokens(SQLModel,table=True):
     token:str
 
 
+class FileDescModel(SQLModel,table=True):
+    id:uuid.UUID = Field(default_factory=uuid.uuid4,primary_key=True)
+    userId:uuid.UUID = Field(default="")
+    filename:str = Field(default="")
+
+
 
 env:Settings = get_settings()
 
