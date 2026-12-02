@@ -10,8 +10,9 @@ class BlackListTokens(SQLModel,table=True):
 
 class FileDescModel(SQLModel,table=True):
     id:uuid.UUID = Field(default_factory=uuid.uuid4,primary_key=True)
-    userId:uuid.UUID = Field(default="")
-    filename:str = Field(default="")
+    userId:uuid.UUID = Field(nullable=False)
+    filename:str = Field(default="",unique=True)
+    filesize:str = Field(default="")
 
 
 

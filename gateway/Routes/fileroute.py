@@ -1,16 +1,48 @@
 import os
 import shutil
 from fastapi import APIRouter,Depends,Form,File,UploadFile,HTTPException
+from fastapi.responses import JSONResponse
 from Routes.router import Authenticatetoken
 from starlette import status
 from datetime import datetime
+from sqlmodel import Session,select
+from Config.databaseConnection import FileDescModel,engine
+import uuid
+import json
+from fastapi.encoders import jsonable_encoder
 
+
+ 
 userId = ""
 Upload_DIR = "../temp_upload"
 
 fileRouter = APIRouter(
     prefix="/api/file"
 )
+
+
+
+async def InsertFileData(filename:str,fileSize:str,UserId:str):
+    print("Insertfiledata--0",UserId)
+    Insert = FileDescModel(filename=filename,filesize=fileSize,userId=uuid.UUID(UserId))
+
+    with Session(engine) as session:
+        session.add(Insert)
+        session.commit()
+        session.close()
+
+async def GetFileStoreData(UserId:str):
+
+    final_rows = []
+
+    with Session(engine) as session:
+        query = select(FileDescModel).where(FileDescModel.userId == uuid.UUID(UserId))
+        execute_it = session.exec(query)
+        result = execute_it.all()
+
+        session.close();
+
+    return jsonable_encoder(result)
 
 
 async def CombineChunks(userId,filename,totalchunks):
@@ -31,9 +63,45 @@ async def CombineChunks(userId,filename,totalchunks):
 
     
     shutil.make_archive(os.path.join(Upload_DIR,str(userId),filename), "zip", os.path.join(Upload_DIR,str(userId),filename))
+
+    file_size = os.path.getsize(os.path.join(Upload_DIR,str(userId),filename))
+
+    try:
+        Insert_File_Data = await InsertFileData(filename,str(file_size),userId)
+    except Exception as e:
+        print(e)
+        shutil.rmtree(os.path.join(Upload_DIR,str(userId),filename))
+        shutil.rmtree(os.path.join(Upload_DIR,str(userId),f"{filename}.zip"))
+        raise Exception
+
+    print(file_size)
+    
     if os.path.isdir(chunk_dir):
         shutil.rmtree(chunk_dir)
     return output_path
+
+
+
+@fileRouter.get("/fetch_files_data")
+async def Fetch_File_Data(
+    userId=Depends(Authenticatetoken),
+):
+
+    try:
+        result = await GetFileStoreData(UserId=userId)
+        print(result)
+
+        return JSONResponse(
+            content= result,
+            status_code=200
+        )
+
+    except Exception as e:
+        print(e)
+        raise HTTPException(
+            status_code=401,
+            detail="please try again"
+        )
 
 
 
@@ -60,7 +128,13 @@ async def UploadFileChunks(
 
     if(currentChunk == totalchunknumber-1 or totalchunknumber == 1):
         print("working")
-        result = await CombineChunks(userId,filename,totalchunknumber)
+        try:
+            result = await CombineChunks(userId,filename,totalchunknumber)
+        except:
+            raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="not uploaded"
+                )
         print(result)
 
     
