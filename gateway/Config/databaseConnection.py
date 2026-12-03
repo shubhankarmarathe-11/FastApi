@@ -13,6 +13,7 @@ class FileDescModel(SQLModel,table=True):
     userId:uuid.UUID = Field(nullable=False)
     filename:str = Field(default="",unique=True)
     filesize:str = Field(default="")
+    filepath:str = Field(default="")
 
 
 

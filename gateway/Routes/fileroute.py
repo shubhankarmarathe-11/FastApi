@@ -1,16 +1,9 @@
 import os
-import shutil
 from fastapi import APIRouter,Depends,Form,File,UploadFile,HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse,FileResponse
 from Routes.router import Authenticatetoken
 from starlette import status
-from datetime import datetime
-from sqlmodel import Session,select
-from Config.databaseConnection import FileDescModel,engine
-import uuid
-import json
-from fastapi.encoders import jsonable_encoder
-
+from Services.FileService import GetFileStoreData,CombineChunks,DeleteFileData_db,GetFileStoreDataFromId
 
  
 userId = ""
@@ -19,66 +12,6 @@ Upload_DIR = "../temp_upload"
 fileRouter = APIRouter(
     prefix="/api/file"
 )
-
-
-
-async def InsertFileData(filename:str,fileSize:str,UserId:str):
-    print("Insertfiledata--0",UserId)
-    Insert = FileDescModel(filename=filename,filesize=fileSize,userId=uuid.UUID(UserId))
-
-    with Session(engine) as session:
-        session.add(Insert)
-        session.commit()
-        session.close()
-
-async def GetFileStoreData(UserId:str):
-
-    final_rows = []
-
-    with Session(engine) as session:
-        query = select(FileDescModel).where(FileDescModel.userId == uuid.UUID(UserId))
-        execute_it = session.exec(query)
-        result = execute_it.all()
-
-        session.close();
-
-    return jsonable_encoder(result)
-
-
-async def CombineChunks(userId,filename,totalchunks):
-
-    chunk_dir = os.path.join(Upload_DIR, str(userId), f"{filename}_chunks")
-
-    output_path = os.path.join(Upload_DIR, str(userId), filename , f"final_{filename}")
-
-
-    with open(output_path, "wb") as outfile:
-            for i in range(totalchunks):
-                chunk_path = os.path.join(chunk_dir, f"chunk_{i}")
-                if not os.path.exists(chunk_path):
-                    raise Exception(f"Missing chunk: {i}")
-
-                with open(chunk_path, "rb") as chunk_file:
-                    outfile.write(chunk_file.read())
-
-    
-    shutil.make_archive(os.path.join(Upload_DIR,str(userId),filename), "zip", os.path.join(Upload_DIR,str(userId),filename))
-
-    file_size = os.path.getsize(os.path.join(Upload_DIR,str(userId),filename))
-
-    try:
-        Insert_File_Data = await InsertFileData(filename,str(file_size),userId)
-    except Exception as e:
-        print(e)
-        shutil.rmtree(os.path.join(Upload_DIR,str(userId),filename))
-        shutil.rmtree(os.path.join(Upload_DIR,str(userId),f"{filename}.zip"))
-        raise Exception
-
-    print(file_size)
-    
-    if os.path.isdir(chunk_dir):
-        shutil.rmtree(chunk_dir)
-    return output_path
 
 
 
@@ -102,6 +35,32 @@ async def Fetch_File_Data(
             status_code=401,
             detail="please try again"
         )
+
+@fileRouter.get("/download_file/{file_id}")
+async def DownloadFile(file_id:str):
+
+    try:
+
+        result = await GetFileStoreDataFromId(file_id=file_id)
+        
+    except Exception as e:
+        print(e)
+        raise HTTPException(
+                    status_code=401,
+                    detail="please try again"
+        )
+
+    safe_path = os.path.abspath(f"{result.filepath}.zip")
+    print(safe_path)
+    
+    if not os.path.exists(safe_path):
+        raise HTTPException(status_code=404, detail="File not found")
+
+    return FileResponse(
+        path=safe_path,
+        filename=result.filename,
+        media_type="application/octet-stream"
+    )
 
 
 
@@ -144,7 +103,13 @@ async def UploadFileChunks(
     )
 
 
-
-@fileRouter.post("/delete_file/{file_id}")
-async def DeleteFileChunks(userId=Depends(Authenticatetoken)):
-    pass
+@fileRouter.delete("/delete_file/{file_id}")
+async def DeleteFiles(file_id:str,userId=Depends(Authenticatetoken)):
+    try:
+        result = await DeleteFileData_db(UserId=userId,FileId=file_id)
+    except Exception as e:
+        print(e)
+        raise HTTPException(
+            status_code=status.HTTP_406_NOT_ACCEPTABLE,
+            detail="please try again"
+        )
