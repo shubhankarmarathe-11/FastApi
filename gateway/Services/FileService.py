@@ -1,11 +1,13 @@
 import os
 import shutil
-from sqlmodel import Session,select
+from sqlmodel import Session,select,func
 from Config.databaseConnection import FileDescModel,engine
 import uuid
 from fastapi.encoders import jsonable_encoder
 
 Upload_DIR = "../temp_upload"
+
+
 
 async def InsertFileData(filename:str,fileSize:str,UserId:str,file_path:str):
     print("Insertfiledata--0",UserId)
@@ -16,9 +18,19 @@ async def InsertFileData(filename:str,fileSize:str,UserId:str,file_path:str):
         session.commit()
         session.close()
 
-async def GetFileStoreData(UserId:str):
+async def GetFileCount(UserId:str):
 
-    final_rows = []
+    with Session(engine) as session:
+        query = select(func.count()).select_from(FileDescModel).where(FileDescModel.userId == uuid.UUID(UserId))
+        execute_it = session.exec(query)
+        result = execute_it.one();
+        session.close();
+
+    return result
+
+
+
+async def GetFileStoreData(UserId:str):
 
     with Session(engine) as session:
         query = select(FileDescModel).where(FileDescModel.userId == uuid.UUID(UserId))
@@ -28,6 +40,10 @@ async def GetFileStoreData(UserId:str):
         session.close();
 
     return jsonable_encoder(result)
+
+
+
+
 
 async def GetFileStoreDataFromId(file_id:str):
 

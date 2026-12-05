@@ -3,16 +3,17 @@ from fastapi import APIRouter,Depends,Form,File,UploadFile,HTTPException
 from fastapi.responses import JSONResponse,FileResponse
 from Routes.router import Authenticatetoken
 from starlette import status
-from Services.FileService import GetFileStoreData,CombineChunks,DeleteFileData_db,GetFileStoreDataFromId
+from Services.FileService import GetFileStoreData,CombineChunks,DeleteFileData_db,GetFileStoreDataFromId,GetFileCount
 
  
 userId = ""
 Upload_DIR = "../temp_upload"
 
+MAX_COUNT = 2;
+
 fileRouter = APIRouter(
     prefix="/api/file"
 )
-
 
 
 @fileRouter.get("/fetch_files_data")
@@ -40,7 +41,6 @@ async def Fetch_File_Data(
 async def DownloadFile(file_id:str):
 
     try:
-
         result = await GetFileStoreDataFromId(file_id=file_id)
         
     except Exception as e:
@@ -58,9 +58,10 @@ async def DownloadFile(file_id:str):
 
     return FileResponse(
         path=safe_path,
-        filename=result.filename,
+        filename=f"{result.filename}.zip",
         media_type="application/octet-stream"
     )
+
 
 
 
@@ -72,6 +73,23 @@ async def UploadFileChunks(
     filename:str=Form(...),
     Chunk:UploadFile = File(...)
 ):
+
+    try:
+
+        getcount = await GetFileCount(UserId=userId);
+
+        if (int(getcount) == MAX_COUNT):
+            return JSONResponse(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                content="Storage limit reached. You cannot upload this file."
+            )
+        
+    except Exception as e:
+        print(e)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="please try again"
+        )
     
     form = await Chunk.read();
     os.makedirs(f"{Upload_DIR}/{userId}/{filename}_chunks",exist_ok=True)
