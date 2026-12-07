@@ -1,7 +1,9 @@
 import asyncio
 from bullmq import Worker
-
 from utils.EmailFunction import EmailFunctionForQueue
+from sqlmodel import SQLModel
+from Config.dbConnection import engine
+
 
 
 
@@ -22,6 +24,7 @@ async def Process(job,token):
         raise
 
 async def runQueueWorker():
+    SQLModel.metadata.create_all(engine)
     worker = Worker("Client_Emails",Process,{"concurrency":100})
 
     try:

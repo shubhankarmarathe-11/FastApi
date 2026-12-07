@@ -64,7 +64,9 @@ async def Is_Email_Authenticated(request:Request):
 
     result = await Is_Authenticated(userid)
 
-    if result == "not verified":
+    print(result['message'])
+
+    if result['message'] == "not verified":
         raise HTTPException(status_code=406,detail={"message":"not verified"})
 
     
@@ -72,7 +74,7 @@ async def Is_Email_Authenticated(request:Request):
         raise HTTPException(status_code=500,detail={"message":"Internal server error"})
 
     else:
-        raise HTTPException(status_code=200,detail={"message":"verified"})
+        raise HTTPException(status_code=200,detail={"user_email":result['user_email'],"message":"verified"})
 
 @authroute.get("/is_password_added")
 async def Is_PasswordAdded(request:Request):
@@ -200,8 +202,8 @@ async def AccountDelete(userId:str):
 
 
     result = await DeleteUser(UserId=userId)
-    if result == "Database Error":
+    if result['message'] == "Database Error":
         raise HTTPException(status_code=500,detail={"message":"Internal server error"})
     else:
-        raise HTTPException(status_code=status.HTTP_202_ACCEPTED,detail={"message":result})
+        raise HTTPException(status_code=status.HTTP_202_ACCEPTED,detail={"email":result["email"],"message":result["message"]})
 

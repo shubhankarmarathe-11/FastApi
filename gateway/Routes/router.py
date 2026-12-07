@@ -13,6 +13,7 @@ import json
 import httpx
 from pydantic import BaseModel,Field,EmailStr
 from bullmq import Queue
+from Services.SuspendAccountService import MarkAccountSuspend,MarkAccountDelete
 
 # global variables
 userId = ""
@@ -163,7 +164,7 @@ async def IsAuthenticated(request:Request,response:Response):
             "userid":str(decode_refresh_token['userid'])
         })
 
-
+        redisConnect.set(f"{str(decode_refresh_token['userid'])}_user_email",response.json()['detail']['user_email'])
 
         return JSONResponse(
             status_code=response.status_code,
@@ -294,10 +295,13 @@ async def Add_Account_Password(request:Request,response:Response,Password:Accoun
 
 
 
+
+
 @router.delete("/accountdelete")
 async def AccountDelete(request:Request,response:Response):
     accesstoken = request.cookies.get("AccessToken")
     refreshtoken = request.cookies.get("RefreshToken")
+
     
     env:Settings = get_settings()
     try:
@@ -312,21 +316,45 @@ async def AccountDelete(request:Request,response:Response):
         
     print("delete -",decode_refresh_token['userid'])
 
-    async with httpx.AsyncClient() as client:
+
+    fetch_email = redisConnect.get(f"{str(decode_refresh_token['userid'])}_user_email")
+
+    try:
+        mark_suspend = await MarkAccountSuspend(email=fetch_email,UserId=decode_refresh_token['userid'])
+        if mark_suspend == "account suspended":
+            pass
+                
+    except Exception as e:
+        print(e)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content="please try again"
+        )
+    
+    Insertfirst = BlackListTokens(token=accesstoken)
+    Insertsecond = BlackListTokens(token=refreshtoken)
+
+    try:
+        with Session(engine) as session:
+            session.add_all([Insertfirst,Insertsecond])
+            session.commit()
+            session.close()
+    except Exception as e:
+        print(e)
+        pass
+
+    redisConnect.set(str(accesstoken),'expired')
+
+
+    async with httpx.AsyncClient(timeout=10) as client:
         response = await client.delete(url=f"{env.authurl}/accountdelete",params={"userId":decode_refresh_token['userid']},headers={
             "x-internal-secret":env.internal_token
         })
-
+        
         if response.status_code == status.HTTP_202_ACCEPTED:
+            print(response.json()['detail']['email'])
 
-            # publishRecord = redisConnect.publish("deleteRecord",str(decode_refresh_token['userid']))
-            # print("Subscribers receiving message:", publishRecord)
-
-            job = await delete_account_data_queue.add(
-                        "emails",
-                        {
-                            "userId": str(decode_refresh_token['userid']),
-                        },
+            job = await delete_account_data_queue.add("emails",{"userId": str(decode_refresh_token['userid']),},
                         {
                             "attempts": 3,
                             "backoff": {
@@ -336,17 +364,9 @@ async def AccountDelete(request:Request,response:Response):
                             "removeOnComplete": True,
                             "removeOnFail":False
                         }
+
                     )
 
-
-            Insertfirst = BlackListTokens(token=accesstoken)
-            Insertsecond = BlackListTokens(token=refreshtoken)
-            with Session(engine) as session:
-                session.add_all([Insertfirst,Insertsecond])
-                session.commit()
-                session.close()
-            
-            redisConnect.set(str(accesstoken),'expired')
             res = JSONResponse(
                 status_code=202,
                 content="Account Removed"

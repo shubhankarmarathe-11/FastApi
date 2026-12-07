@@ -40,6 +40,7 @@ async def OtpGenerator(length=6):
 
 
 
+
 app.add_middleware(CORSMiddleware,allow_origins="*",allow_methods=["GET","POST","PUT","DELETE"],allow_credentials=True,allow_headers="*")
 @app.get("/")
 def root():
@@ -82,12 +83,6 @@ async def emailService(emailCred:EmailCred,request:Request):
 
     redisConnect.set(f"{emailCred.email}_otp",f"{otp}")
     redisConnect.expire(f"{emailCred.email}_otp",60)
-
-    # url = "http://192.168.5.32:8002/api/email"
-    # async with httpx.AsyncClient() as client:
-    #     response = await client.post(url, json={"email": emailCred.email,"html":edited_html,"subject": emailCred.subject,"type": emailCred.type},headers={
-    #         "x-internal-secret": env.internal_token 
-    #     })
 
     try:
         job = await email_queue.add(

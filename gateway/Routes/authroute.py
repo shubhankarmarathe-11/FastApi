@@ -10,6 +10,7 @@ from Services.tokens import EncodeToken
 from starlette import status
 from google.oauth2 import id_token
 from google.auth.transport import requests
+from Services.SuspendAccountService import MarkAccountSuspend,VerifyAccountStatus
 
 
 
@@ -36,6 +37,23 @@ async def LoginRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_s
 
     url = env.authurl
     print(url)
+
+    try:
+        is_account_suspended = await VerifyAccountStatus(str(userCred.email))
+        if is_account_suspended is not None and is_account_suspended.account_status == "Suspended":
+            return JSONResponse(
+                status_code=status.HTTP_403_FORBIDDEN,
+                content="Account is Suspended"
+            )
+            
+    except Exception as e:
+        print(e)
+
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content="please try again"
+        )
+    
 
     async with httpx.AsyncClient() as client:
         response = await client.post(f"{url}/login",json={"email":userCred.email,"password":userCred.password},headers={
@@ -98,6 +116,25 @@ async def LoginRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_s
 
 @authrouter.post("/signup")
 async def SignupRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_settings)):
+
+    try:
+        is_account_suspended = await VerifyAccountStatus(str(userCred.email))
+        if is_account_suspended is not None and is_account_suspended.account_status == "Suspended":
+            return JSONResponse(
+                status_code=status.HTTP_403_FORBIDDEN,
+                content="Account is Suspended"
+            )
+            
+    except Exception as e:
+        print(e)
+
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content="please try again"
+        )
+    
+
+
     url = env.authurl
     print(UserCred)
     async with httpx.AsyncClient() as client:
@@ -187,6 +224,23 @@ async def GoogleAuth(Cred:GoogleLogin,env:Settings = Depends(get_settings)):
             GOOGLE_CLIENT_ID
         )
 
+        try:
+            is_account_suspended = await VerifyAccountStatus(str(user_info['email']))
+            if is_account_suspended is not None and is_account_suspended.account_status == "Suspended":
+                return JSONResponse(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        content="Account is Suspended"
+                    )
+                    
+        except Exception as e:
+                print(e)
+        
+                return JSONResponse(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    content="please try again"
+                )
+            
+
         async with httpx.AsyncClient() as client:
             response = await client.post(f"{url}/login/google",json={"username":user_info['name'],"email": user_info['email'], "sub": user_info['sub'],"picture": user_info['picture']},headers={
                 "x-internal-secret":env.internal_token
@@ -264,6 +318,24 @@ async def GoogleAuth(Cred:GoogleLogin,response:Response,request:Request,env:Sett
             GOOGLE_CLIENT_ID
         )
 
+        try:
+            is_account_suspended = await VerifyAccountStatus(str(user_info['email']))
+            if is_account_suspended is not None and is_account_suspended.account_status == "Suspended":
+                return JSONResponse(
+                status_code=status.HTTP_403_FORBIDDEN,
+                content="Account is Suspended"
+                )
+            
+        except Exception as e:
+            print(e)
+
+            return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content="please try again"
+            )
+    
+
+
         async with httpx.AsyncClient() as client:
             response = await client.post(f"{url}/signup/google",json={"username":user_info['name'],"email": user_info['email'], "sub": user_info['sub'],"picture": user_info['picture']},headers={
                 "x-internal-secret":env.internal_token
@@ -319,9 +391,6 @@ async def GoogleAuth(Cred:GoogleLogin,response:Response,request:Request,env:Sett
                 status_code=response.status_code,
                 content=response.json()['detail']['message'] if response.json()['detail']['message'] else response.json()
             )
-
-
-
 
 
 

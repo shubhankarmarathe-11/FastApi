@@ -10,6 +10,7 @@ from sqlmodel import SQLModel
 
 
 
+
 class EmailCred(BaseModel):
     email: EmailStr
     html: str

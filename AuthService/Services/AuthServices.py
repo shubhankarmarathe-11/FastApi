@@ -30,13 +30,16 @@ class GoogleCred(BaseModel):
 async def Is_Authenticated(userid:str):
     try:
         with Session(engine) as session:
-            result = session.query(ClientDetails).filter(ClientDetails.id == UUID(userid)).first()
-            if(result.emailVerified == 1 or result.emailVerified == True):
-                return "verified"
-            elif(result.emailVerified == 0 or result.emailVerified == False):
-                return "not verified"
-            session.close()
+            query = select(ClientDetails).where(ClientDetails.id == UUID(userid))
 
+            result = session.exec(query)
+            got_one = result.first()
+
+            session.close()
+            if got_one is not None:
+                return {"user_email":got_one.email,"message":"verified"}
+
+            return {"message":"not verified"}
 
     except Exception as e:
         print(f"error - {e}")
@@ -250,10 +253,10 @@ async def DeleteUser(UserId:str):
             got_one = result.one_or_none()
             session.delete(got_one)
             session.commit()
-        return "Account Removed"
+        return {"email":got_one.email,"message":"Account Removed"}
     except Exception as e:
         print(f"error - {e}")
-        return "Database Error"
+        return {"email":"","message":"Database Error"}
     
 
     
