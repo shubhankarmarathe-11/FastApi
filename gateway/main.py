@@ -28,7 +28,7 @@ app = FastAPI()
 SQLModel.metadata.create_all(engine)
 
 # Create Queue
-email_queue = Queue("Client_Emails")
+workers_queue = Queue("Workers")
 
 
 
@@ -85,7 +85,7 @@ async def emailService(emailCred:EmailCred,request:Request):
     redisConnect.expire(f"{emailCred.email}_otp",60)
 
     try:
-        job = await email_queue.add(
+        job = await workers_queue.add(
             "emails",
             {
                 "email": str(emailCred.email),

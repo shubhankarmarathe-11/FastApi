@@ -1,5 +1,5 @@
 [project]
-name = "uploadservice"
+name = "worker-functions"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -8,21 +8,19 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
-    "fastapi[standard]>=0.141.1",
-    "httpx>=0.28.1",
-    "phonenumbers>=9.0.38",
-    "pyjwt>=2.13.0",
+    "bcrypt>=5.1.0",
+    "bullmq>=3.7.0",
+    "emails>=1.1.3",
+    "fastapi[standard]>=0.165.2",
+    "httpx>=0.29.0",
+    "pydantic-settings>=2.16.4",
+    "pymysql>=1.2.4",
     "redis>=8.1.0",
-    "pymysql>=1.2.0",
-    "sqlmodel>=0.0.39",
-    "authlib>=1.9.1",
-    "google-auth>=2.62.0",
-    "requests>=2.34.2",
-    "bullmq>=3.6.2",
+    "sqlmodel>=0.0.50",
 ]
 
 [project.scripts]
-uploadservice = "uploadservice:main"
+worker-functions = "worker_functions:main"
 
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]

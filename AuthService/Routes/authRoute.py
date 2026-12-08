@@ -63,11 +63,12 @@ async def Is_Email_Authenticated(request:Request):
     userid = request.headers.get('userid')
 
     result = await Is_Authenticated(userid)
+    print(result)
 
     print(result['message'])
 
     if result['message'] == "not verified":
-        raise HTTPException(status_code=406,detail={"message":"not verified"})
+        raise HTTPException(status_code=406,detail={"user_email":result['user_email'],"message":"not verified"})
 
     
     elif result == "Database Error":

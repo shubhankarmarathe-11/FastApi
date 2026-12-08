@@ -36,10 +36,10 @@ async def Is_Authenticated(userid:str):
             got_one = result.first()
 
             session.close()
-            if got_one is not None:
+            if got_one is not None and (got_one.emailVerified == True or got_one.emailVerified == 1):
                 return {"user_email":got_one.email,"message":"verified"}
 
-            return {"message":"not verified"}
+            return {"user_email":got_one.email,"message":"not verified"}
 
     except Exception as e:
         print(f"error - {e}")

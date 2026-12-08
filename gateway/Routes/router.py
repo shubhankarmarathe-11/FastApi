@@ -14,11 +14,14 @@ import httpx
 from pydantic import BaseModel,Field,EmailStr
 from bullmq import Queue
 from Services.SuspendAccountService import MarkAccountSuspend,MarkAccountDelete
+import os
 
 # global variables
 userId = ""
 # Queue define for account data delete
 delete_account_data_queue = Queue("delete_account_data")
+workers_queue = Queue("Workers")
+Upload_DIR = "../temp_upload"
 
 
 
@@ -164,6 +167,8 @@ async def IsAuthenticated(request:Request,response:Response):
             "userid":str(decode_refresh_token['userid'])
         })
 
+        print(response.json()['detail'])
+
         redisConnect.set(f"{str(decode_refresh_token['userid'])}_user_email",response.json()['detail']['user_email'])
 
         return JSONResponse(
@@ -301,9 +306,9 @@ async def Add_Account_Password(request:Request,response:Response,Password:Accoun
 async def AccountDelete(request:Request,response:Response):
     accesstoken = request.cookies.get("AccessToken")
     refreshtoken = request.cookies.get("RefreshToken")
-
     
     env:Settings = get_settings()
+
     try:
         decode_refresh_token = await DecodeRefreshToken(token=refreshtoken, env=env)
     except:
@@ -314,14 +319,12 @@ async def AccountDelete(request:Request,response:Response):
                             detail="Invalid Token"
                         )
         
-    print("delete -",decode_refresh_token['userid'])
-
 
     fetch_email = redisConnect.get(f"{str(decode_refresh_token['userid'])}_user_email")
 
     try:
         mark_suspend = await MarkAccountSuspend(email=fetch_email,UserId=decode_refresh_token['userid'])
-        if mark_suspend == "account suspended":
+        if mark_suspend == "suspended or In queue for removing account":
             pass
                 
     except Exception as e:
@@ -331,52 +334,76 @@ async def AccountDelete(request:Request,response:Response):
             content="please try again"
         )
     
-    Insertfirst = BlackListTokens(token=accesstoken)
-    Insertsecond = BlackListTokens(token=refreshtoken)
+    # Insertfirst = BlackListTokens(token=accesstoken)
+    # Insertsecond = BlackListTokens(token=refreshtoken)
 
-    try:
-        with Session(engine) as session:
-            session.add_all([Insertfirst,Insertsecond])
-            session.commit()
-            session.close()
-    except Exception as e:
-        print(e)
-        pass
+    # try:
+    #     with Session(engine) as session:
+    #         session.add_all([Insertfirst,Insertsecond])
+    #         session.commit()
+    #         session.close()
+    # except Exception as e:
+    #     print(e)
+    #     pass
 
     redisConnect.set(str(accesstoken),'expired')
 
 
-    async with httpx.AsyncClient(timeout=10) as client:
-        response = await client.delete(url=f"{env.authurl}/accountdelete",params={"userId":decode_refresh_token['userid']},headers={
-            "x-internal-secret":env.internal_token
-        })
-        
-        if response.status_code == status.HTTP_202_ACCEPTED:
-            print(response.json()['detail']['email'])
+    job = await delete_account_data_queue.add(
+        "emails",
+        {
+            "userId": str(decode_refresh_token['userid']),
+        },
+        {
+            "attempts": 3,
+            "backoff": {
+                "type": "exponential",
+                "delay": 2000
+            },
+            "removeOnComplete": True,
+            "removeOnFail":False
+        }
+    )
 
-            job = await delete_account_data_queue.add("emails",{"userId": str(decode_refresh_token['userid']),},
-                        {
-                            "attempts": 3,
-                            "backoff": {
-                                "type": "exponential",
-                                "delay": 2000
-                            },
-                            "removeOnComplete": True,
-                            "removeOnFail":False
-                        }
+    delete_file_job = await workers_queue.add(
+        "remove_files",
+        {
+            "file_path": str(os.path.join(f"{Upload_DIR}/{decode_refresh_token['userid']}"))
+        },
+        {
+            "attempts": 3,
+            "backoff" : {
+                "type": "exponential",
+                "delay": 2000
+            },
+            "removeOnComplete" : True,
+            "removeOnFail" : False
+        }
+                                                      
+    )
 
-                    )
-
-            res = JSONResponse(
+    res = JSONResponse(
                 status_code=202,
                 content="Account Removed"
             )
-            res.delete_cookie("AccessToken")
-            res.delete_cookie("RefreshToken")
+    res.delete_cookie("AccessToken")
+    res.delete_cookie("RefreshToken")
 
-            return res
-        print(response)
-        return JSONResponse(
-            status_code=response.status_code,
-            content=response.json()['detail']['message']
-        )
+    return res
+
+    # async with httpx.AsyncClient(timeout=10) as client:
+    #     response = await client.delete(url=f"{env.authurl}/accountdelete",params={"userId":decode_refresh_token['userid']},headers={
+    #         "x-internal-secret":env.internal_token
+    #     })
+        
+    #     if response.status_code == status.HTTP_202_ACCEPTED:
+    #         print(response.json()['detail']['email'])
+
+            
+
+            
+    #     # print(response)
+    #     # return JSONResponse(
+    #     #     status_code=response.status_code,
+    #     #     content=response.json()['detail']['message']
+    #     # )
