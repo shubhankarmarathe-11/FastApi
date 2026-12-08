@@ -252,23 +252,32 @@ async def LogoutRoute(request:Request,response:Response):
 
     accesstoken = request.cookies.get("AccessToken")
     refreshtoken = request.cookies.get("RefreshToken")
-    Insertfirst = BlackListTokens(token=accesstoken)
-    Insertsecond = BlackListTokens(token=refreshtoken)
-    with Session(engine) as session:
-        session.add_all([Insertfirst,Insertsecond])
-        session.commit()
-        session.close()
 
-    redisConnect.set(str(accesstoken),'expired')
-    res = JSONResponse(
-        status_code=200,
-        content="logout successful"
-    )
-    res.delete_cookie("AccessToken")
-    res.delete_cookie("RefreshToken")
-    
-    return res  
+    try:
 
+        Insertfirst = BlackListTokens(token=accesstoken)
+        Insertsecond = BlackListTokens(token=refreshtoken)
+        with Session(engine) as session:
+            session.add_all([Insertfirst,Insertsecond])
+            session.commit()
+            session.close()
+
+        redisConnect.set(str(accesstoken),'expired')
+        res = JSONResponse(
+            status_code=200,
+            content="logout successful"
+        )
+        res.delete_cookie("AccessToken")
+        res.delete_cookie("RefreshToken")
+        
+        return res  
+    except Exception as e:
+        print(e)
+        res = JSONResponse(
+            status_code=500,
+            content="please try again"
+        )
+        return res
 
 @router.put("/add_account_password")
 async def Add_Account_Password(request:Request,response:Response,Password:AccountPasswordCred):
@@ -368,7 +377,8 @@ async def AccountDelete(request:Request,response:Response):
     delete_file_job = await workers_queue.add(
         "remove_files",
         {
-            "file_path": str(os.path.join(f"{Upload_DIR}/{decode_refresh_token['userid']}"))
+            "file_path": str(os.path.join(f"{Upload_DIR}/{decode_refresh_token['userid']}")),
+            "userId":str(decode_refresh_token['userid'])
         },
         {
             "attempts": 3,

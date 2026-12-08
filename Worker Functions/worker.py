@@ -1,15 +1,15 @@
 import asyncio
 from bullmq import Worker
 from utils.EmailFunction import EmailFunctionForQueue
-from sqlmodel import SQLModel
-from Config.dbConnection import engine
+from sqlmodel import SQLModel,Session,select
+from Config.dbConnection import engine,FileDescModel,SuspendUser,ClientDetails
+import uuid
+import datetime
 
 
 import os
 import shutil
 
-
-# For Email Function
 
 
 
@@ -25,8 +25,53 @@ def RemoveFilesFromTempUpload(path:str):
         raise
 
 
+def RemoveFilesFromDB(UserId:str):
 
+    try:
+        with Session(engine) as session:
+            query = select(FileDescModel).where(FileDescModel.userId == uuid.UUID(UserId))
+            result = session.exec(query)
 
+            got_all = result.all()
+
+            for users in got_all:
+                session.delete(users)
+
+            session.commit()
+            session.close()
+
+        with Session(engine) as session:
+            query = select(ClientDetails).where(ClientDetails.id == uuid.UUID(UserId))
+            result = session.exec(query)
+
+            got_one = result.one()
+
+            session.delete(got_one)
+
+            session.commit()
+            session.close();
+        
+
+        with Session(engine) as session:
+            query = select(SuspendUser).where(SuspendUser.userId == uuid.UUID(UserId))
+            result = session.exec(query)
+
+            got_one = result.one()
+
+            got_one.account_status = "Deleted"
+            got_one.mark_deleted_on = datetime.datetime.now()
+
+            session.add(got_one)
+            session.commit()
+            session.refresh(got_one)
+
+            session.close()
+
+        return "completed"
+
+    except Exception as e:
+        print(e)
+        raise
 
 
 
@@ -46,8 +91,11 @@ async def Process(job,token):
         # to delete physical files
 
         if job.name == "remove_files":
-            result = RemoveFilesFromTempUpload(str(job.data["file_path"]))
-            print("result--",result)
+            remove_files_from_folder= RemoveFilesFromTempUpload(str(job.data["file_path"]))
+            remove_files_from_db= RemoveFilesFromDB(str(job.data["userId"]))
+
+            print("result--",remove_files_from_folder)
+            print("result--",remove_files_from_db)
             print(f"Job {job.id} completed")
         
     except Exception as e:

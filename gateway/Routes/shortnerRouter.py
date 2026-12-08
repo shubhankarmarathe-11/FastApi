@@ -18,7 +18,7 @@ shortner = APIRouter(
     prefix="/api/short"
 )
 
-
+# Create short link
 @shortner.post("/link")
 async def InsertLink(InsertCred:InsertLink,userId = Depends(Authenticatetoken)):
     env:Settings = get_settings()
