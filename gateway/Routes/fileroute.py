@@ -1,6 +1,6 @@
 import os
 from fastapi import APIRouter,Depends,Form,File,UploadFile,HTTPException
-from fastapi.responses import JSONResponse,FileResponse
+from fastapi.responses import JSONResponse,FileResponse,StreamingResponse
 from Routes.router import Authenticatetoken
 from starlette import status
 from Services.FileService import GetFileStoreData,CombineChunks,DeleteFileData_db,GetFileStoreDataFromId,GetFileCount
@@ -57,10 +57,17 @@ async def DownloadFile(file_id:str):
     if not os.path.exists(safe_path):
         raise HTTPException(status_code=404, detail="File not found")
 
-    return FileResponse(
-        path=safe_path,
-        filename=f"{result.filename}.zip",
-        media_type="application/octet-stream"
+    def file_iterator():
+        with open(safe_path, "rb") as file:
+            while chunk := file.read(1024 * 1024):
+                yield chunk
+
+    return StreamingResponse(
+        file_iterator(),
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="{result.filename}.zip"'
+        }
     )
 
 
