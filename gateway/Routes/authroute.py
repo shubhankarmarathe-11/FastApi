@@ -62,7 +62,7 @@ async def LoginRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_s
     
         if(response.status_code == status.HTTP_200_OK):
 
-            exp_time = datetime.now(timezone.utc) + timedelta(seconds=120)
+            exp_time = datetime.now(timezone.utc) + timedelta(seconds=1200)
             exp_time2 = datetime.now(timezone.utc) + timedelta(seconds=30000)
 
             accessData = dict(exp=int(exp_time.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="access")
@@ -143,7 +143,7 @@ async def SignupRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_
         })
         
         if(response.status_code == status.HTTP_201_CREATED):
-            exp_time = datetime.now(timezone.utc) + timedelta(seconds=120)
+            exp_time = datetime.now(timezone.utc) + timedelta(seconds=1200)
             exp_time2 = datetime.now(timezone.utc) + timedelta(seconds=30000)
 
             accessData = dict(exp=int(exp_time.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="access")
@@ -247,7 +247,7 @@ async def GoogleAuth(Cred:GoogleLogin,env:Settings = Depends(get_settings)):
             })
             if(response.status_code == status.HTTP_200_OK):
     
-                exp_time = datetime.now(timezone.utc) + timedelta(seconds=120)
+                exp_time = datetime.now(timezone.utc) + timedelta(seconds=1200)
                 exp_time2 = datetime.now(timezone.utc) + timedelta(seconds=30000)
     
                 accessData = dict(exp=int(exp_time.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="access")
@@ -342,7 +342,7 @@ async def GoogleAuth(Cred:GoogleLogin,response:Response,request:Request,env:Sett
             })
 
             if(response.status_code == status.HTTP_201_CREATED):
-                exp_time = datetime.now(timezone.utc) + timedelta(seconds=120)
+                exp_time = datetime.now(timezone.utc) + timedelta(seconds=1200)
                 exp_time2 = datetime.now(timezone.utc) + timedelta(seconds=30000)
 
                 accessData = dict(exp=int(exp_time.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="access")

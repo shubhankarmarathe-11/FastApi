@@ -89,9 +89,9 @@ async def Authenticatetoken(request: Request,response:Response):
                 session.commit()
                 session.close()
 
-            exp_time = datetime.now(timezone.utc) + timedelta(seconds=120)
+            exp_time = datetime.now(timezone.utc) + timedelta(seconds=1200)
             
-            accessData = dict(exp=int(exp_time.timestamp())+120,userid=decode_refresh_token['userid'],role="customer",type="access")
+            accessData = dict(exp=int(exp_time.timestamp()),userid=decode_refresh_token['userid'],role="customer",type="access")
             json.dumps(accessData)
 
 
@@ -342,18 +342,7 @@ async def AccountDelete(request:Request,response:Response):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content="please try again"
         )
-    
-    # Insertfirst = BlackListTokens(token=accesstoken)
-    # Insertsecond = BlackListTokens(token=refreshtoken)
 
-    # try:
-    #     with Session(engine) as session:
-    #         session.add_all([Insertfirst,Insertsecond])
-    #         session.commit()
-    #         session.close()
-    # except Exception as e:
-    #     print(e)
-    #     pass
 
     redisConnect.set(str(accesstoken),'expired')
 
@@ -400,20 +389,3 @@ async def AccountDelete(request:Request,response:Response):
     res.delete_cookie("RefreshToken")
 
     return res
-
-    # async with httpx.AsyncClient(timeout=10) as client:
-    #     response = await client.delete(url=f"{env.authurl}/accountdelete",params={"userId":decode_refresh_token['userid']},headers={
-    #         "x-internal-secret":env.internal_token
-    #     })
-        
-    #     if response.status_code == status.HTTP_202_ACCEPTED:
-    #         print(response.json()['detail']['email'])
-
-            
-
-            
-    #     # print(response)
-    #     # return JSONResponse(
-    #     #     status_code=response.status_code,
-    #     #     content=response.json()['detail']['message']
-    #     # )
