@@ -19,6 +19,7 @@ dependencies = [
     "google-auth>=2.62.0",
     "requests>=2.34.2",
     "bullmq>=3.6.2",
+    "uvicorn[standard]>=0.52.4",
 ]
 
 [project.scripts]

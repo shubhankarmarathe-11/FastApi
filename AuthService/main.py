@@ -3,6 +3,7 @@ from Routes import authRoute
 from fastapi.middleware.cors import CORSMiddleware
 from Config.dbConnection import engine
 from sqlmodel import SQLModel
+import uvicorn
 
 app = FastAPI()
 
@@ -22,3 +23,12 @@ def read_root():
 
 
 app.include_router(authRoute.authroute)
+
+
+if __name__ == "__main__":
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=8001,
+        reload=True
+    )

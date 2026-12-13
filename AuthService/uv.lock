@@ -878,6 +878,7 @@ dependencies = [
     { name = "pymysql" },
     { name = "redis" },
     { name = "sqlmodel" },
+    { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
@@ -891,6 +892,7 @@ requires-dist = [
     { name = "pymysql", specifier = ">=1.2.0" },
     { name = "redis", specifier = ">=8.1.0" },
     { name = "sqlmodel", specifier = ">=0.0.39" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.52.2" },
 ]
 
 [[package]]
