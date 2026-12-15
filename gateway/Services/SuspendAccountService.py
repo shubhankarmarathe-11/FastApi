@@ -9,7 +9,7 @@ import uuid
 
 async def VerifyAccountStatus(email:str):
     with Session(engine) as session:
-        query = select(SuspendUser).where(SuspendUser.email==email)
+        query = select(SuspendUser).where(SuspendUser.email==email,SuspendUser.account_status=="Suspended")
         result = session.exec(query)
         got_one = result.first()
         session.close()

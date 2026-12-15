@@ -40,7 +40,7 @@ async def LoginRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_s
 
     try:
         is_account_suspended = await VerifyAccountStatus(str(userCred.email))
-        if is_account_suspended is not None and is_account_suspended.account_status == "Suspended":
+        if is_account_suspended is not None:
             return JSONResponse(
                 status_code=status.HTTP_403_FORBIDDEN,
                 content="Account is Suspended"
@@ -119,7 +119,7 @@ async def SignupRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_
 
     try:
         is_account_suspended = await VerifyAccountStatus(str(userCred.email))
-        if is_account_suspended is not None and is_account_suspended.account_status == "Suspended":
+        if is_account_suspended is not None:
             return JSONResponse(
                 status_code=status.HTTP_403_FORBIDDEN,
                 content="Account is Suspended"
@@ -226,7 +226,8 @@ async def GoogleAuth(Cred:GoogleLogin,env:Settings = Depends(get_settings)):
 
         try:
             is_account_suspended = await VerifyAccountStatus(str(user_info['email']))
-            if is_account_suspended is not None and is_account_suspended.account_status == "Suspended":
+            print("is_account-",is_account_suspended)
+            if is_account_suspended is not None:
                 return JSONResponse(
                         status_code=status.HTTP_403_FORBIDDEN,
                         content="Account is Suspended"
@@ -320,7 +321,7 @@ async def GoogleAuth(Cred:GoogleLogin,response:Response,request:Request,env:Sett
 
         try:
             is_account_suspended = await VerifyAccountStatus(str(user_info['email']))
-            if is_account_suspended is not None and is_account_suspended.account_status == "Suspended":
+            if is_account_suspended is not None:
                 return JSONResponse(
                 status_code=status.HTTP_403_FORBIDDEN,
                 content="Account is Suspended"

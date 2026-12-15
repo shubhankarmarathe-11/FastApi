@@ -333,8 +333,14 @@ async def AccountDelete(request:Request,response:Response):
 
     try:
         mark_suspend = await MarkAccountSuspend(email=fetch_email,UserId=decode_refresh_token['userid'])
-        if mark_suspend == "suspended or In queue for removing account":
+        if mark_suspend == "account suspended":
+            # return JSONResponse(
+            #             status_code=status.HTTP_401_UNAUTHORIZED,
+            #             content="suspended or In queue for removing account"
+            # )
             pass
+            
+        # if mark_suspend == "suspended or In queue for removing account":
                 
     except Exception as e:
         print(e)
