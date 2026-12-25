@@ -1,9 +1,9 @@
-from fastapi import FastAPI, HTTPException,Request
+from fastapi import FastAPI, HTTPException,Request, WebSocket
 from starlette import status
 from fastapi.middleware.cors import CORSMiddleware
 import httpx
 from pydantic import BaseModel,EmailStr
-from Routes import router,authroute,shortnerRouter,fileroute
+from Routes import router,authroute,shortnerRouter,fileroute, file_websocket
 from sqlmodel import SQLModel
 from Config.databaseConnection import engine
 from Config.envconfig import Settings,get_settings
@@ -133,7 +133,6 @@ async def VerifyOtp(emailCred:VerifyEmail):
 
 
 
-    
 
 
 
@@ -142,6 +141,7 @@ app.include_router(router.router)
 app.include_router(authroute.authrouter)
 app.include_router(shortnerRouter.shortner)
 app.include_router(fileroute.fileRouter)
+app.include_router(file_websocket.socketroute)
 
 
 if __name__ == "__main__":

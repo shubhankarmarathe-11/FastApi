@@ -14,3 +14,5 @@ venv/
 .vscode/
 uploads/
 temp_upload/
+*.webm
+*.mp4
