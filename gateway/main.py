@@ -29,7 +29,7 @@ app = FastAPI()
 SQLModel.metadata.create_all(engine)
 
 # Create Queue
-workers_queue = Queue("Workers")
+
 
 
 
@@ -50,6 +50,11 @@ def root():
 @app.post("/api/email")
 async def emailService(emailCred:EmailCred,request:Request):
     env:Settings = get_settings()
+
+    workers_queue = Queue("Workers",{"connection":{
+        "host":env.redis_host,
+        "port":env.redis_port
+    }})
 
     client_ip = request.client.host
 

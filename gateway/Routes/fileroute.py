@@ -6,9 +6,11 @@ from starlette import status
 from Services.FileService import GetFileStoreData,CombineChunks,DeleteFileData_db,GetFileStoreDataFromId,GetFileCount
 
 
- 
+
+
+
 userId = ""
-Upload_DIR = "../temp_upload"
+Upload_DIR = "/data/temp_upload"
 
 MAX_COUNT = 2;
 

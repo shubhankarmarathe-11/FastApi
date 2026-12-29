@@ -19,9 +19,9 @@ import os
 # global variables
 userId = ""
 # Queue define for account data delete
-delete_account_data_queue = Queue("delete_account_data")
-workers_queue = Queue("Workers")
-Upload_DIR = "../temp_upload"
+
+
+Upload_DIR = "/data/temp_upload"
 
 
 
@@ -317,6 +317,17 @@ async def AccountDelete(request:Request,response:Response):
     refreshtoken = request.cookies.get("RefreshToken")
     
     env:Settings = get_settings()
+
+    delete_account_data_queue = Queue("delete_account_data",{"connection":{
+        "host": env.redis_host,
+        "port": env.redis_port
+
+    }})
+
+    workers_queue = Queue("Workers",{"connection":{
+        "host": env.redis_host,
+        "port": env.redis_port
+    }})
 
     try:
         decode_refresh_token = await DecodeRefreshToken(token=refreshtoken, env=env)

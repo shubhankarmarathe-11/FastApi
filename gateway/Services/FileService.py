@@ -5,7 +5,8 @@ from Config.databaseConnection import FileDescModel,engine
 import uuid
 from fastapi.encoders import jsonable_encoder
 
-Upload_DIR = "../temp_upload"
+Upload_DIR = "/data/temp_upload"
+
 
 
 

@@ -3,6 +3,8 @@ from bullmq import Worker
 from utils.EmailFunction import EmailFunctionForQueue
 from sqlmodel import SQLModel,Session,select
 from Config.dbConnection import engine,FileDescModel,SuspendUser,ClientDetails
+from Config.envConfig import Settings,get_settings
+from Config.redisConnection import redisConnect
 import uuid
 import datetime
 
@@ -32,6 +34,7 @@ def worker_failure_email_draft(job_id, user_id, error):
 
 
 # For Remove Function
+
 
 def RemoveFilesFromTempUpload(path:str,UserId:str,job):
     try:
@@ -131,8 +134,19 @@ async def Process(job,token):
         raise
 
 async def runQueueWorker():
+    env:Settings = get_settings();
+
+    try:
+        print("PING:", redisConnect.ping(), flush=True)
+    except Exception as e:
+        print("REDIS ERROR:", repr(e), flush=True)
+        raise
+
     SQLModel.metadata.create_all(engine)
-    worker = Worker("Workers",Process,{"concurrency":100})
+    worker = Worker("Workers",Process,{"concurrency":100,"connection":{
+        "host": env.redis_host,
+        "port": env.redis_port
+    }})
 
     try:
         await asyncio.Event().wait()
