@@ -11,6 +11,7 @@ import datetime
 
 import os
 import shutil
+from pathlib import Path
 
 
 def worker_failure_email_draft(job_id, user_id, error):
@@ -38,6 +39,10 @@ def worker_failure_email_draft(job_id, user_id, error):
 
 def RemoveFilesFromTempUpload(path:str,UserId:str,job):
     try:
+
+        if not Path(path).is_dir():
+            return "complete"
+
         shutil.rmtree(path=path)
         return "complete"
     except Exception as e:
