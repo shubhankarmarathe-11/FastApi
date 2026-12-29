@@ -1,0 +1,22 @@
+FROM python:3.14-alpine
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock ./
+
+RUN uv sync --frozen --no-install-project
+
+COPY . .
+
+
+
+EXPOSE 8000
+
+VOLUME [ "/data/temp_upload" ]
+
+
+RUN uv sync --frozen
+
+CMD [ "uv","run","main.py" ]
