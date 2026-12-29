@@ -1,0 +1,48 @@
+name: FastapiBackend
+
+services:
+  gateway_service_url:
+    image: gateway_service_url
+    build: ./gateway
+    ports:
+      - "8000:8000"
+    networks:
+      - web
+    volumes:
+      - urlshortner:/data/temp_upload
+    restart: always
+    env_file: "./global.env"
+
+  auth_service_url:
+    image: auth_service_url
+    build: ./AuthService
+    ports:
+      - "8001:8001"
+    networks:
+      - web
+    depends_on:
+      - gateway_service_url
+    restart: always
+    env_file: "./global.env"
+
+  worker_function_url:
+    image: worker_function_url
+    build: ./Worker Functions
+    networks:
+      - web
+    volumes:
+      - urlshortner:/data/temp_upload
+
+    depends_on:
+      - gateway_service_url
+      - auth_service_url
+    restart: always
+    env_file: "./global.env"
+
+networks:
+  web:
+    external: true
+
+volumes:
+  urlshortner:
+    external: true
