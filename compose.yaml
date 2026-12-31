@@ -4,8 +4,6 @@ services:
   gateway_service_url:
     image: gateway_service_url
     build: ./gateway
-    ports:
-      - "8000:8000"
     networks:
       - web
     volumes:
@@ -16,8 +14,7 @@ services:
   auth_service_url:
     image: auth_service_url
     build: ./AuthService
-    ports:
-      - "8001:8001"
+
     networks:
       - web
     depends_on:
