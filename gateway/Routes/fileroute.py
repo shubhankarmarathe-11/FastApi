@@ -4,13 +4,14 @@ from fastapi.responses import JSONResponse,FileResponse,StreamingResponse
 from Routes.router import Authenticatetoken
 from starlette import status
 from Services.FileService import GetFileStoreData,CombineChunks,DeleteFileData_db,GetFileStoreDataFromId,GetFileCount
+from Config.envconfig import Settings,get_settings
 
 
-
-
+env:Settings = get_settings(); 
 
 userId = ""
-Upload_DIR = "/data/temp_upload"
+# Upload_DIR = "/data/temp_upload"
+Upload_DIR = env.upload_dir
 
 MAX_COUNT = 2;
 

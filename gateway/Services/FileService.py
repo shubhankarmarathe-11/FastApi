@@ -4,8 +4,13 @@ from sqlmodel import Session,select,func
 from Config.databaseConnection import FileDescModel,engine
 import uuid
 from fastapi.encoders import jsonable_encoder
+from Config.envconfig import Settings,get_settings
 
-Upload_DIR = "/data/temp_upload"
+
+env:Settings = get_settings()
+
+# Upload_DIR = "/data/temp_upload"
+Upload_DIR = env.upload_dir
 
 
 

@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse,RedirectResponse
 userId = ""
 
 class InsertLink(BaseModel):
+    name:str
     slug:str
     longlink:str 
     expiretime:str
@@ -24,7 +25,7 @@ async def InsertLink(InsertCred:InsertLink,userId = Depends(Authenticatetoken)):
     env:Settings = get_settings()
     print(userId)
     async with httpx.AsyncClient() as client:
-        response = await client.post(f"{env.shorturl}/link",json={"slug":InsertCred.slug,"longlink":InsertCred.longlink,"expiretime":InsertCred.expiretime,"userId":userId},headers={
+        response = await client.post(f"{env.shorturl}/link",json={"name":InsertCred.name,"slug":InsertCred.slug,"longlink":InsertCred.longlink,"expiretime":InsertCred.expiretime,"userId":userId},headers={
             "x-internal-secret":env.internal_token
         })
 

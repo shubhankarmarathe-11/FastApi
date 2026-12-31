@@ -7,21 +7,22 @@ from Services.Ratelimitter import UpdateRateLimmiter
 from Config.databaseConnection import engine,BlackListTokens
 from sqlmodel import Session
 from Config.redisConnection import redisConnect
-from fastapi.responses import RedirectResponse,JSONResponse
+from fastapi.responses import JSONResponse
 from datetime import timezone,timedelta,datetime
 import json
 import httpx
 from pydantic import BaseModel,Field,EmailStr
 from bullmq import Queue
-from Services.SuspendAccountService import MarkAccountSuspend,MarkAccountDelete
+from Services.SuspendAccountService import MarkAccountSuspend
 import os
 
 # global variables
 userId = ""
 # Queue define for account data delete
 
-
-Upload_DIR = "/data/temp_upload"
+env:Settings = get_settings()
+# Upload_DIR = "/data/temp_upload"
+Upload_DIR = env.upload_dir
 
 
 

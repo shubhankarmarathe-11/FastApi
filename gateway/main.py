@@ -43,9 +43,13 @@ async def OtpGenerator(length=6):
 
 
 app.add_middleware(CORSMiddleware,allow_origins="*",allow_methods=["GET","POST","PUT","DELETE"],allow_credentials=True,allow_headers="*")
+
+
+
 @app.get("/")
 def root():
     raise HTTPException(status_code=status.HTTP_200_OK,detail="Hello World")
+
 
 @app.post("/api/email")
 async def emailService(emailCred:EmailCred,request:Request):
@@ -143,8 +147,11 @@ async def VerifyOtp(emailCred:VerifyEmail):
 
 
 app.include_router(router.router)
+
 app.include_router(authroute.authrouter)
+
 app.include_router(shortnerRouter.shortner)
+
 app.include_router(fileroute.fileRouter)
 app.include_router(file_websocket.socketroute)
 

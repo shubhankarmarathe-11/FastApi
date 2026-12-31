@@ -30,14 +30,69 @@ authrouter = APIRouter(
 )
 
 
+async def ReturnTokens(response:Response,env:Settings):
+    try: 
+        exp_time = datetime.now(timezone.utc) + timedelta(seconds=1200)
+        exp_time2 = datetime.now(timezone.utc) + timedelta(seconds=30000)
+        
+        accessData = dict(exp=int(exp_time.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="access")
+        refreshData = dict(exp=int(exp_time2.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="refresh")
+        
+        json.dumps(accessData)
+        json.dumps(refreshData)
+        
+        accesstoken = await EncodeToken(Data=accessData,env=env)
+        refreshtoken = await EncodeToken(Data=refreshData,env=env)
+
+        return {'accesstoken':accesstoken,'refreshtoken':refreshtoken}
+
+    except:
+        raise
+
+
+async def ReturnJSONResponse(response:Response,accesstoken:str,refreshtoken:str,env:Settings):
+    try:
+        jsonResponse = JSONResponse(
+            status_code=response.status_code,
+            content=response.json()['detail']['message']
+        )
+        jsonResponse.delete_cookie(key='RefreshToken',path="/")
+        jsonResponse.delete_cookie(key='AccessToken',path="/")
+        
+        # Access Token Set
+        jsonResponse.set_cookie(
+            key="AccessToken",
+            value=str(accesstoken),
+            httponly=True,
+            secure= False if env.environment == "development" else True,
+            samesite="lax" if env.environment == "development" else "lax",
+            partitioned=False,
+            expires=str(datetime.now() + timedelta(minutes=20))
+        )
+        
+        # Refresh Token Set
+        jsonResponse.set_cookie(
+            key="RefreshToken",
+            value=str(refreshtoken),
+            httponly=True,
+            secure= False if env.environment == "development" else True,
+            samesite="lax" if env.environment == "development" else "lax",
+            partitioned=False,
+            expires=str(datetime.now() + timedelta(minutes=500))
+        )
+
+        AddRateLimmiter(response.json()['detail']['userid'])
+
+        return jsonResponse
+    except:
+        raise
+
+
+
 
 @authrouter.post("/login")
 async def LoginRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_settings)):
-
-
     url = env.authurl
-    print(url)
-
     try:
         is_account_suspended = await VerifyAccountStatus(str(userCred.email))
         if is_account_suspended is not None:
@@ -53,66 +108,31 @@ async def LoginRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_s
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content="please try again"
         )
-    
 
-    async with httpx.AsyncClient() as client:
-        response = await client.post(f"{url}/login",json={"email":userCred.email,"password":userCred.password},headers={
-            "x-internal-secret":env.internal_token
-        })
-    
-        if(response.status_code == status.HTTP_200_OK):
+    try:
 
-            exp_time = datetime.now(timezone.utc) + timedelta(seconds=1200)
-            exp_time2 = datetime.now(timezone.utc) + timedelta(seconds=30000)
+        async with httpx.AsyncClient() as client:
+            response = await client.post(f"{url}/login",json={"email":userCred.email,"password":userCred.password},headers={
+                "x-internal-secret":env.internal_token
+            })
+        
+            if(response.status_code == status.HTTP_200_OK):
 
-            accessData = dict(exp=int(exp_time.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="access")
-            refreshData = dict(exp=int(exp_time2.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="refresh")
+                tokens = await ReturnTokens(response,env);
 
-            json.dumps(accessData)
-            json.dumps(refreshData)
+                jsonResponse = await ReturnJSONResponse(response,tokens['accesstoken'],tokens['refreshtoken'],env)
 
-            accesstoken = await EncodeToken(Data=accessData,env=env)
-            refreshtoken = await EncodeToken(Data=refreshData,env=env)
 
-            jsonResponse = JSONResponse(
+                return jsonResponse
+            
+            return JSONResponse(
                 status_code=response.status_code,
-                content=response.json()['detail']['message']
+                content=response.json()['detail']['message'] if response.json()['detail']['message'] else response.json()
             )
 
-            jsonResponse.delete_cookie(key='RefreshToken',path="/")
-            jsonResponse.delete_cookie(key='AccessToken',path="/")
-
-            # Access Token Set
-            jsonResponse.set_cookie(
-                key="AccessToken",
-                value=str(accesstoken),
-                httponly=True,
-                secure= False if env.environment == "development" else True,
-                samesite="lax" if env.environment == "development" else "lax",
-                partitioned=False,
-                expires=str(datetime.now() + timedelta(minutes=20))
-            )
-
-            # Refresh Token Set
-            jsonResponse.set_cookie(
-                key="RefreshToken",
-                value=str(refreshtoken),
-                httponly=True,
-                secure= False if env.environment == "development" else True,
-                samesite="lax" if env.environment == "development" else "lax",
-                partitioned=False,
-                expires=str(datetime.now() + timedelta(minutes=500))
-            )
-
-            AddRateLimmiter(response.json()['detail']['userid'])
-
-            return jsonResponse
-        
-        return JSONResponse(
-            status_code=response.status_code,
-            content=response.json()['detail']['message'] if response.json()['detail']['message'] else response.json()
-        )
-        
+    except Exception as e:
+        print(e)
+        return None    
 
 @authrouter.post("/signup")
 async def SignupRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_settings)):
@@ -133,65 +153,28 @@ async def SignupRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_
             content="please try again"
         )
     
-
-
     url = env.authurl
     print(UserCred)
-    async with httpx.AsyncClient() as client:
-        response = await client.post(f"{url}/signup",json={"username":userCred.username,"email": userCred.email, "password": userCred.password, "sub": userCred.sub,"picture": userCred.picture},headers={
-            "x-internal-secret":env.internal_token
-        })
-        
-        if(response.status_code == status.HTTP_201_CREATED):
-            exp_time = datetime.now(timezone.utc) + timedelta(seconds=1200)
-            exp_time2 = datetime.now(timezone.utc) + timedelta(seconds=30000)
-
-            accessData = dict(exp=int(exp_time.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="access")
-            refreshData = dict(exp=int(exp_time2.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="refresh")
-
-            json.dumps(accessData)
-            json.dumps(refreshData)
-
-            accesstoken = await EncodeToken(Data=accessData,env=env)
-            refreshtoken = await EncodeToken(Data=refreshData,env=env)
-
-            jsonResponse = JSONResponse(
-                status_code=response.status_code,
-                content=response.json()['detail']['message']
-            )
-
-            jsonResponse.delete_cookie(key='RefreshToken',path="/")
-            jsonResponse.delete_cookie(key='AccessToken',path="/")
-
-            # Access Token Set
-            jsonResponse.set_cookie(
-                key="AccessToken",
-                value=str(accesstoken),
-                httponly=True,
-                secure= False if env.environment == "development" else True,
-                samesite="lax" if env.environment == "development" else "lax",
-                partitioned=False,
-                expires=str(datetime.now() + timedelta(minutes=20))
-            )
-
-            # Refresh Token Set
-            jsonResponse.set_cookie(
-                key="RefreshToken",
-                value=str(refreshtoken),
-                httponly=True,
-                secure= False if env.environment == "development" else True,
-                samesite="lax" if env.environment == "development" else "lax",
-                partitioned=False,
-                expires=str(datetime.now() + timedelta(minutes=500))
-            )
-
-            AddRateLimmiter(response.json()['detail']['userid'])
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(f"{url}/signup",json={"username":userCred.username,"email": userCred.email, "password": userCred.password, "sub": userCred.sub,"picture": userCred.picture},headers={
+                "x-internal-secret":env.internal_token
+            })
             
-            return jsonResponse
-        return JSONResponse(
-            status_code=response.status_code,
-            content=response.json()['detail']['message'] if response.json()['detail']['message'] else response.json()
-        )
+            if(response.status_code == status.HTTP_201_CREATED):
+                tokens = await ReturnTokens(response,env);
+
+                jsonResponse = await ReturnJSONResponse(response,tokens['accesstoken'],tokens['refreshtoken'],env)
+                
+                return jsonResponse
+            return JSONResponse(
+                status_code=response.status_code,
+                content=response.json()['detail']['message'] if response.json()['detail']['message'] else response.json()
+            )
+    except Exception as e:
+        print(e)
+        return None
+
 
 
 
@@ -247,50 +230,9 @@ async def GoogleAuth(Cred:GoogleLogin,env:Settings = Depends(get_settings)):
                 "x-internal-secret":env.internal_token
             })
             if(response.status_code == status.HTTP_200_OK):
-    
-                exp_time = datetime.now(timezone.utc) + timedelta(seconds=1200)
-                exp_time2 = datetime.now(timezone.utc) + timedelta(seconds=30000)
-    
-                accessData = dict(exp=int(exp_time.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="access")
-                refreshData = dict(exp=int(exp_time2.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="refresh")
-    
-                json.dumps(accessData)
-                json.dumps(refreshData)
-    
-                accesstoken = await EncodeToken(Data=accessData,env=env)
-                refreshtoken = await EncodeToken(Data=refreshData,env=env)
-    
-                jsonResponse = JSONResponse(
-                    status_code=response.status_code,
-                    content=response.json()['detail']['message']
-                )
-    
-                jsonResponse.delete_cookie(key='RefreshToken',path="/")
-                jsonResponse.delete_cookie(key='AccessToken',path="/")
-    
-                # Access Token Set
-                jsonResponse.set_cookie(
-                    key="AccessToken",
-                    value=str(accesstoken),
-                    httponly=True,
-                    secure= False if env.environment == "development" else True,
-                    samesite="lax" if env.environment == "development" else "lax",
-                    partitioned=False,
-                    expires=str(datetime.now() + timedelta(minutes=20))
-                )
-    
-                # Refresh Token Set
-                jsonResponse.set_cookie(
-                    key="RefreshToken",
-                    value=str(refreshtoken),
-                    httponly=True,
-                    secure= False if env.environment == "development" else True,
-                    samesite="lax" if env.environment == "development" else "lax",
-                    partitioned=False,
-                    expires=str(datetime.now() + timedelta(minutes=500))
-                )
-    
-                AddRateLimmiter(response.json()['detail']['userid'])
+                tokens = await ReturnTokens(response,env);
+
+                jsonResponse = await ReturnJSONResponse(response,tokens['accesstoken'],tokens['refreshtoken'],env)
     
                 return jsonResponse
             
@@ -302,6 +244,10 @@ async def GoogleAuth(Cred:GoogleLogin,env:Settings = Depends(get_settings)):
     except Exception as e:
         print(f"Invalid token: {e}")
         return None
+
+
+
+
 
 
 
@@ -343,49 +289,10 @@ async def GoogleAuth(Cred:GoogleLogin,response:Response,request:Request,env:Sett
             })
 
             if(response.status_code == status.HTTP_201_CREATED):
-                exp_time = datetime.now(timezone.utc) + timedelta(seconds=1200)
-                exp_time2 = datetime.now(timezone.utc) + timedelta(seconds=30000)
 
-                accessData = dict(exp=int(exp_time.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="access")
-                refreshData = dict(exp=int(exp_time2.timestamp()),userid=response.json()['detail']['userid'],role="customer",type="refresh")
+                tokens = await ReturnTokens(response,env);
 
-                json.dumps(accessData)
-                json.dumps(refreshData)
-
-                accesstoken = await EncodeToken(Data=accessData,env=env)
-                refreshtoken = await EncodeToken(Data=refreshData,env=env)
-
-                jsonResponse = JSONResponse(
-                    status_code=response.status_code,
-                    content=response.json()['detail']['message']
-                )
-
-                jsonResponse.delete_cookie(key='RefreshToken',path="/")
-                jsonResponse.delete_cookie(key='AccessToken',path="/")
-
-                # Access Token Set
-                jsonResponse.set_cookie(
-                    key="AccessToken",
-                    value=str(accesstoken),
-                    httponly=True,
-                    secure= False if env.environment == "development" else True,
-                    samesite="lax" if env.environment == "development" else "lax",
-                    partitioned=False,
-                    expires=str(datetime.now() + timedelta(minutes=20))
-                )
-
-                # Refresh Token Set
-                jsonResponse.set_cookie(
-                    key="RefreshToken",
-                    value=str(refreshtoken),
-                    httponly=True,
-                    secure= False if env.environment == "development" else True,
-                    samesite="lax" if env.environment == "development" else "lax",
-                    partitioned=False,
-                    expires=str(datetime.now() + timedelta(minutes=500))
-                )
-
-                AddRateLimmiter(response.json()['detail']['userid'])
+                jsonResponse = await ReturnJSONResponse(response,tokens['accesstoken'],tokens['refreshtoken'],env)
                 
                 return jsonResponse
             return JSONResponse(
