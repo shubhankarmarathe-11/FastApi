@@ -11,7 +11,8 @@ from starlette import status
 from google.oauth2 import id_token
 from google.auth.transport import requests
 from Services.SuspendAccountService import MarkAccountSuspend,VerifyAccountStatus
-
+from Services.Global import ForwardRequestToServices
+from Config.redisConnection import redisConnect
 
 
 class UserCred(BaseModel):
@@ -28,6 +29,11 @@ class GoogleLogin(BaseModel):
 authrouter = APIRouter(
     prefix="/api/auth"
 )
+
+
+env:Settings = get_settings()
+
+authurl = env.authurl
 
 
 async def ReturnTokens(response:Response,env:Settings):
@@ -90,17 +96,22 @@ async def ReturnJSONResponse(response:Response,accesstoken:str,refreshtoken:str,
 
 
 
+
 @authrouter.post("/login")
 async def LoginRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_settings)):
-    url = env.authurl
     try:
+
+        # is_suspended_redis = redisConnect.get(f"{userCred.email}_is_suspend")
+
         is_account_suspended = await VerifyAccountStatus(str(userCred.email))
+
         if is_account_suspended is not None:
             return JSONResponse(
-                status_code=status.HTTP_403_FORBIDDEN,
-                content="Account is Suspended"
-            )
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    content="Account is Suspended"
+                )
             
+
     except Exception as e:
         print(e)
 
@@ -110,25 +121,23 @@ async def LoginRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_s
         )
 
     try:
-
-        async with httpx.AsyncClient() as client:
-            response = await client.post(f"{url}/login",json={"email":userCred.email,"password":userCred.password},headers={
-                "x-internal-secret":env.internal_token
-            })
+        makeRequest = ForwardRequestToServices(f"{authurl}/login",{"email":userCred.email,"password":userCred.password},{"x-internal-secret":env.internal_token})
+        response = await makeRequest.PostRequest()
         
-            if(response.status_code == status.HTTP_200_OK):
+        if(response.status_code == status.HTTP_200_OK):
 
-                tokens = await ReturnTokens(response,env);
+            tokens = await ReturnTokens(response,env);
 
-                jsonResponse = await ReturnJSONResponse(response,tokens['accesstoken'],tokens['refreshtoken'],env)
+            jsonResponse = await ReturnJSONResponse(response,tokens['accesstoken'],tokens['refreshtoken'],env)
 
-
-                return jsonResponse
+            redisConnect.hset(f"{userCred.email}_is_logged_in",mapping={'at':tokens['accesstoken'],'rt':tokens['refreshtoken']})
             
-            return JSONResponse(
-                status_code=response.status_code,
-                content=response.json()['detail']['message'] if response.json()['detail']['message'] else response.json()
-            )
+            return jsonResponse
+            
+        return JSONResponse(
+            status_code=response.status_code,
+            content=response.json()['detail']['message'] if response.json()['detail']['message'] else response.json()
+        )
 
     except Exception as e:
         print(e)
@@ -136,7 +145,6 @@ async def LoginRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_s
 
 @authrouter.post("/signup")
 async def SignupRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_settings)):
-
     try:
         is_account_suspended = await VerifyAccountStatus(str(userCred.email))
         if is_account_suspended is not None:
@@ -153,24 +161,22 @@ async def SignupRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_
             content="please try again"
         )
     
-    url = env.authurl
     print(UserCred)
     try:
-        async with httpx.AsyncClient() as client:
-            response = await client.post(f"{url}/signup",json={"username":userCred.username,"email": userCred.email, "password": userCred.password, "sub": userCred.sub,"picture": userCred.picture},headers={
-                "x-internal-secret":env.internal_token
-            })
-            
-            if(response.status_code == status.HTTP_201_CREATED):
-                tokens = await ReturnTokens(response,env);
 
-                jsonResponse = await ReturnJSONResponse(response,tokens['accesstoken'],tokens['refreshtoken'],env)
+        makeRequest = ForwardRequestToServices(f"{authurl}/signup",{"username":userCred.username,"email": userCred.email, "password": userCred.password, "sub": userCred.sub,"picture": userCred.picture},{"x-internal-secret":env.internal_token})
+        response = await makeRequest.PostRequest()
+
+        if(response.status_code == status.HTTP_201_CREATED):
+            tokens = await ReturnTokens(response,env);
+            jsonResponse = await ReturnJSONResponse(response,tokens['accesstoken'],tokens['refreshtoken'],env)
                 
-                return jsonResponse
-            return JSONResponse(
-                status_code=response.status_code,
-                content=response.json()['detail']['message'] if response.json()['detail']['message'] else response.json()
-            )
+            return jsonResponse
+        
+        return JSONResponse(
+            status_code=response.status_code,
+            content=response.json()['detail']['message'] if response.json()['detail']['message'] else response.json()
+        )
     except Exception as e:
         print(e)
         return None
@@ -180,12 +186,9 @@ async def SignupRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_
 
 @authrouter.post("/update_password")
 async def UpdatePasswordFun(userCred:UserCred,env:Settings = Depends(get_settings)):
-    url = env.authurl
-    print(UserCred)
-    async with httpx.AsyncClient() as client:
-        response = await client.post(f"{url}/update_password",json={"email": userCred.email, "password": userCred.password},headers={
-            "x-internal-secret":env.internal_token
-        })
+
+    makeRequest = ForwardRequestToServices(f"{authurl}/update_password",{"email": userCred.email, "password": userCred.password},{"x-internal-secret":env.internal_token})
+    response = await makeRequest.PostRequest()    
 
     return JSONResponse(
         status_code=response.status_code,
@@ -217,38 +220,31 @@ async def GoogleAuth(Cred:GoogleLogin,env:Settings = Depends(get_settings)):
                     )
                     
         except Exception as e:
-                print(e)
+            print(e)
         
-                return JSONResponse(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    content="please try again"
-                )
-            
-
-        async with httpx.AsyncClient() as client:
-            response = await client.post(f"{url}/login/google",json={"username":user_info['name'],"email": user_info['email'], "sub": user_info['sub'],"picture": user_info['picture']},headers={
-                "x-internal-secret":env.internal_token
-            })
-            if(response.status_code == status.HTTP_200_OK):
-                tokens = await ReturnTokens(response,env);
-
-                jsonResponse = await ReturnJSONResponse(response,tokens['accesstoken'],tokens['refreshtoken'],env)
-    
-                return jsonResponse
-            
             return JSONResponse(
-                status_code=response.status_code,
-                content=response.json()['detail']['message'] if response.json()['detail']['message'] else response.json()
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                content="please try again"
             )
+
+        makeRequest = ForwardRequestToServices(f"{authurl}/login/google",{"username":user_info['name'],"email": user_info['email'], "sub": user_info['sub'],"picture": user_info['picture']},{"x-internal-secret":env.internal_token})
+        response = await makeRequest.PostRequest()
+
+        if(response.status_code == status.HTTP_200_OK):
+            tokens = await ReturnTokens(response,env);
+
+            jsonResponse = await ReturnJSONResponse(response,tokens['accesstoken'],tokens['refreshtoken'],env)
+    
+            return jsonResponse
+            
+        return JSONResponse(
+            status_code=response.status_code,
+            content=response.json()['detail']['message'] if response.json()['detail']['message'] else response.json()
+        )
 
     except Exception as e:
         print(f"Invalid token: {e}")
         return None
-
-
-
-
-
 
 
 @authrouter.post("/signup/google")
@@ -281,27 +277,20 @@ async def GoogleAuth(Cred:GoogleLogin,response:Response,request:Request,env:Sett
             content="please try again"
             )
     
+        makeRequest = ForwardRequestToServices(f"{authurl}/signup/google",{"username":user_info['name'],"email": user_info['email'], "sub": user_info['sub'],"picture": user_info['picture']},{"x-internal-secret":env.internal_token})
+        response = await makeRequest.PostRequest()
 
+        if(response.status_code == status.HTTP_201_CREATED):
 
-        async with httpx.AsyncClient() as client:
-            response = await client.post(f"{url}/signup/google",json={"username":user_info['name'],"email": user_info['email'], "sub": user_info['sub'],"picture": user_info['picture']},headers={
-                "x-internal-secret":env.internal_token
-            })
-
-            if(response.status_code == status.HTTP_201_CREATED):
-
-                tokens = await ReturnTokens(response,env);
-
-                jsonResponse = await ReturnJSONResponse(response,tokens['accesstoken'],tokens['refreshtoken'],env)
-                
-                return jsonResponse
-            return JSONResponse(
-                status_code=response.status_code,
-                content=response.json()['detail']['message'] if response.json()['detail']['message'] else response.json()
-            )
-
-
-
+            tokens = await ReturnTokens(response,env);
+            jsonResponse = await ReturnJSONResponse(response,tokens['accesstoken'],tokens['refreshtoken'],env)
+            
+            return jsonResponse
+        return JSONResponse(
+            status_code=response.status_code,
+            content=response.json()['detail']['message'] if response.json()['detail']['message'] else response.json()
+        )
+    
     except Exception as e:
         print(f"Invalid token: {e}")
         return None

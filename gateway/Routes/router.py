@@ -1,137 +1,26 @@
 from fastapi import APIRouter,Request,Depends,HTTPException,Response
 from Config.envconfig import Settings,get_settings
 from Services.tokens import DecodeToken,EncodeToken,DecodeRefreshToken
-import jwt
 from starlette import status
-from Services.Ratelimitter import UpdateRateLimmiter
 from Config.databaseConnection import engine,BlackListTokens
 from sqlmodel import Session
 from Config.redisConnection import redisConnect
 from fastapi.responses import JSONResponse
-from datetime import timezone,timedelta,datetime
-import json
 import httpx
 from pydantic import BaseModel,Field,EmailStr
 from bullmq import Queue
 from Services.SuspendAccountService import MarkAccountSuspend
 import os
+from Services.Global import Authenticatetoken
 
 # global variables
 userId = ""
 # Queue define for account data delete
 
 env:Settings = get_settings()
+
 # Upload_DIR = "/data/temp_upload"
 Upload_DIR = env.upload_dir
-
-
-
-async def Authenticatetoken(request: Request,response:Response):
-
-    isRefreshTokenAvailable = request.cookies.get("RefreshToken")
-    isAccessTokenAvailable = request.cookies.get("AccessToken")
-
-    if isRefreshTokenAvailable is None:
-
-        response.delete_cookie(
-            key="AccessToken",
-            path="/"
-        )
-        response.delete_cookie(
-            key="RefreshToken",
-            path="/"
-        )
-
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            headers={
-                **dict(response.headers),
-            },
-            detail="Unauthorized access"
-        )
-
-
-    env: Settings = get_settings()
-    try:
-        decode_refresh_token = await DecodeRefreshToken(token=request.cookies.get("RefreshToken"), env=env)
-    except:
-        response.delete_cookie(key="AccessToken",path="/")
-        response.delete_cookie(key="RefreshToken",path="/")
-        raise HTTPException(
-                    status_code=401,
-                    detail="Invalid Token"
-                )
-
-    # find accesstoken in redis
-    
-    val = redisConnect.get(str(isAccessTokenAvailable))
-
-    if val is None:
-
-        with Session(engine) as session:
-            result = session.query(BlackListTokens).filter(BlackListTokens.token == str(isAccessTokenAvailable)).first()
-            if result != None:
-                redisConnect.set(str(isAccessTokenAvailable),'expired')
-                pass
-            session.close()
-
-    if val == "expired".encode('utf-8'):
-        pass
-
-    # decode accesstoken 
-    try:
-        decoded_access_token = await DecodeToken(token=str(isAccessTokenAvailable), env=env)
-    except Exception as e:
-        print(type(e))
-        if type(e) == jwt.exceptions.ExpiredSignatureError:
-            Insert = BlackListTokens(token= str(isAccessTokenAvailable))
-            with Session(engine) as session:
-                session.add(Insert)
-                session.commit()
-                session.close()
-
-            exp_time = datetime.now(timezone.utc) + timedelta(seconds=1200)
-            
-            accessData = dict(exp=int(exp_time.timestamp()),userid=decode_refresh_token['userid'],role="customer",type="access")
-            json.dumps(accessData)
-
-
-            accesstoken = await EncodeToken(Data=accessData,env=env)
-            
-            response.set_cookie(
-                key="AccessToken",
-                value=str(accesstoken),
-                httponly=True,
-                secure= False if env.environment == "development" else True,
-                samesite="lax" if env.environment == "development" else "lax",
-                partitioned=False,
-                expires=str(datetime.now() + timedelta(minutes=20))
-            )
-
-            raise HTTPException(
-                status_code=status.HTTP_201_CREATED,
-                headers={
-                    **dict(response.headers),
-                }
-            )
-
-        else:
-            Insert = BlackListTokens(token=str(isAccessTokenAvailable))
-            with Session(engine) as session:
-                session.add(Insert)
-                session.commit()
-                session.close()
-            
-            redisConnect.set(str(isAccessTokenAvailable),'expired')
-            
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,detail="Invalid Token")
-
-    ratelimit = await UpdateRateLimmiter(userid=decoded_access_token['userid'])
-    if ratelimit == 'you are rate limited':
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,detail="Rate Limited")
-
-    userId = decoded_access_token['userid']
-    return userId
 
 
 
@@ -150,7 +39,6 @@ class Verify_OTP(BaseModel):
 
 @router.get("/is_authenticated")
 async def IsAuthenticated(request:Request,response:Response):
-    env:Settings = get_settings()
 
     try:
         decode_refresh_token = await DecodeRefreshToken(token=request.cookies.get("RefreshToken"), env=env)
@@ -179,7 +67,6 @@ async def IsAuthenticated(request:Request,response:Response):
 
 @router.get("/is_password_added")
 async def IsPasswordAdded(request:Request,response:Response):
-    env:Settings = get_settings()
     try:
         decode_refresh_token = await DecodeRefreshToken(token=request.cookies.get("RefreshToken"), env=env)
     except:
@@ -206,7 +93,6 @@ async def IsPasswordAdded(request:Request,response:Response):
 @router.post("/authenticate_email")
 async def Authenticate_OTP_To_Verify_Email(request:Request,response:Response,VerifyCred:Verify_OTP):
 
-    env:Settings = get_settings()
     try:
         decode_refresh_token = await DecodeRefreshToken(token=request.cookies.get("RefreshToken"), env=env)
     except:

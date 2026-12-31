@@ -1,7 +1,7 @@
 import os
 from fastapi import APIRouter,Depends,Form,File,UploadFile,HTTPException
 from fastapi.responses import JSONResponse,FileResponse,StreamingResponse
-from Routes.router import Authenticatetoken
+from Services.Global import Authenticatetoken
 from starlette import status
 from Services.FileService import GetFileStoreData,CombineChunks,DeleteFileData_db,GetFileStoreDataFromId,GetFileCount
 from Config.envconfig import Settings,get_settings
