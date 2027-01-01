@@ -35,6 +35,14 @@ class ForwardRequestToServices():
         except :
             raise
 
+    async def PutRequest(self):
+        try:
+            async with httpx.AsyncClient() as client:
+                response = await client.put(url=self.url,json=self.json,headers=self.headers)
+                return response
+        except :
+            raise
+
     async def DeleteRequest(self):
         try:
             async with httpx.AsyncClient() as client:
