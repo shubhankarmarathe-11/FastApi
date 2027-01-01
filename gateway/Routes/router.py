@@ -11,7 +11,7 @@ from pydantic import BaseModel,Field,EmailStr
 from bullmq import Queue
 from Services.SuspendAccountService import MarkAccountSuspend
 import os
-from Services.Global import Authenticatetoken
+from Services.Global import Authenticatetoken,ForwardRequestToServices
 
 # global variables
 userId = ""
@@ -19,7 +19,6 @@ userId = ""
 
 env:Settings = get_settings()
 
-# Upload_DIR = "/data/temp_upload"
 Upload_DIR = env.upload_dir
 
 
@@ -41,7 +40,8 @@ class Verify_OTP(BaseModel):
 async def IsAuthenticated(request:Request,response:Response):
 
     try:
-        decode_refresh_token = await DecodeRefreshToken(token=request.cookies.get("RefreshToken"), env=env)
+        refreshtoken = request.cookies.get("RefreshToken")
+        decode_refresh_token = await DecodeRefreshToken(token=refreshtoken, env=env)
     except:
         response.delete_cookie(key="AccessToken",path="/")
         response.delete_cookie(key="RefreshToken",path="/")
@@ -50,20 +50,22 @@ async def IsAuthenticated(request:Request,response:Response):
             detail="Invalid Token"
         )
 
-    async with httpx.AsyncClient() as client:
-        response = await client.get(url=f"{env.authurl}/is_authenticated",headers={
+    makeRequest = ForwardRequestToServices(f"{env.authurl}/is_authenticated",{},{
             "x-internal-secret":env.internal_token,
             "userid":str(decode_refresh_token['userid'])
-        })
+    })
 
-        print(response.json()['detail'])
+    response = await makeRequest.GetRequest()
 
-        redisConnect.set(f"{str(decode_refresh_token['userid'])}_user_email",response.json()['detail']['user_email'])
+    print(response.json()['detail'])
 
-        return JSONResponse(
-            status_code=response.status_code,
-            content=response.json()['detail']['message']
-        )
+    redisConnect.set(f"{str(decode_refresh_token['userid'])}_user_email",response.json()['detail']['user_email'])
+    redisConnect.set(f"{str(refreshtoken)}_user_email",response.json()['detail']['user_email'])
+
+    return JSONResponse(
+        status_code=response.status_code,
+        content=response.json()['detail']['message']
+    )
 
 @router.get("/is_password_added")
 async def IsPasswordAdded(request:Request,response:Response):
@@ -77,16 +79,18 @@ async def IsPasswordAdded(request:Request,response:Response):
                     detail="Invalid Token"
                 )
 
-    async with httpx.AsyncClient() as client:
-        response = await client.get(url=f"{env.authurl}/is_password_added",headers={
-            "x-internal-secret":env.internal_token,
-            "userid":str(decode_refresh_token['userid'])
+    makeRequest = ForwardRequestToServices(f"{env.authurl}/is_password_added",{},{
+                "x-internal-secret":env.internal_token,
+                "userid":str(decode_refresh_token['userid'])
         })
-        print(response.json())
-        return JSONResponse(
-            status_code=response.status_code,
-            content=response.json()['detail']['message']
-        )
+    
+    response = await makeRequest.GetRequest()
+
+    print(response.json())
+    return JSONResponse(
+        status_code=response.status_code,
+        content=response.json()['detail']['message']
+    )
 
 
 
@@ -112,22 +116,23 @@ async def Authenticate_OTP_To_Verify_Email(request:Request,response:Response,Ver
     if(Get_otp.decode('utf-8') != VerifyCred.otp):
         raise HTTPException(status_code=401,detail="Invalid Otp")
 
+
+    makeRequest = ForwardRequestToServices(f"{env.authurl}/update_verify_status",{},{
+        "x-internal-secret":env.internal_token,
+        "userid":str(decode_refresh_token['userid'])
+    })
     
-    async with httpx.AsyncClient() as client:
-        response = await client.put(url=f"{env.authurl}/update_verify_status",headers={
-            "x-internal-secret":env.internal_token,
-            "userid":str(decode_refresh_token['userid'])
-        })
+    response = await makeRequest.PutRequest()
+    
+    print(response)
 
-        print(response)
+    if (response.status_code == 500):
+        raise HTTPException(status_code=500,detail="Internal server error")
 
-        if (response.status_code == 500):
-            raise HTTPException(status_code=500,detail="Internal server error")
-
-        res = JSONResponse(
-            status_code=200,
-            content="correct otp"
-        )
+    res = JSONResponse(
+        status_code=200,
+        content="correct otp"
+    )
 
     return res
 
@@ -136,14 +141,14 @@ async def Authenticate_OTP_To_Verify_Email(request:Request,response:Response,Ver
 @router.post("/logout")
 async def LogoutRoute(request:Request,response:Response):
 
-
-    accesstoken = request.cookies.get("AccessToken")
-    refreshtoken = request.cookies.get("RefreshToken")
-
     try:
+        accesstoken = request.cookies.get("AccessToken")
+        refreshtoken = request.cookies.get("RefreshToken")
+
 
         Insertfirst = BlackListTokens(token=accesstoken)
         Insertsecond = BlackListTokens(token=refreshtoken)
+
         with Session(engine) as session:
             session.add_all([Insertfirst,Insertsecond])
             session.commit()
@@ -156,6 +161,9 @@ async def LogoutRoute(request:Request,response:Response):
         )
         res.delete_cookie("AccessToken")
         res.delete_cookie("RefreshToken")
+
+        fetch_email = redisConnect.get(f"{refreshtoken}_user_email")
+        redisConnect.delete(f"{fetch_email.decode()}_already_loggedin")
         
         return res  
     except Exception as e:
@@ -166,6 +174,7 @@ async def LogoutRoute(request:Request,response:Response):
         )
         return res
 
+
 @router.put("/add_account_password")
 async def Add_Account_Password(request:Request,response:Response,Password:AccountPasswordCred):
     env:Settings = get_settings()
@@ -174,10 +183,7 @@ async def Add_Account_Password(request:Request,response:Response,Password:Accoun
     except:
         response.delete_cookie(key="AccessToken",path="/")
         response.delete_cookie(key="RefreshToken",path="/")
-        raise HTTPException(
-                            status_code=401,
-                            detail="Invalid Token"
-                        )
+        raise HTTPException(status_code=401,detail="Invalid Token")
         
     print("delete -",decode_refresh_token['userid'])
 
@@ -232,14 +238,7 @@ async def AccountDelete(request:Request,response:Response):
     try:
         mark_suspend = await MarkAccountSuspend(email=fetch_email,UserId=decode_refresh_token['userid'])
         if mark_suspend == "account suspended":
-            # return JSONResponse(
-            #             status_code=status.HTTP_401_UNAUTHORIZED,
-            #             content="suspended or In queue for removing account"
-            # )
-            pass
-            
-        # if mark_suspend == "suspended or In queue for removing account":
-                
+            pass    
     except Exception as e:
         print(e)
         return JSONResponse(

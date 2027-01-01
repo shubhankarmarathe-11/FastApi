@@ -13,6 +13,8 @@ from google.auth.transport import requests
 from Services.SuspendAccountService import MarkAccountSuspend,VerifyAccountStatus
 from Services.Global import ForwardRequestToServices
 from Config.redisConnection import redisConnect
+from Config.databaseConnection import engine,LoginSessions
+from sqlmodel import Session,select
 
 
 class UserCred(BaseModel):
@@ -94,23 +96,29 @@ async def ReturnJSONResponse(response:Response,accesstoken:str,refreshtoken:str,
         raise
 
 
+# async def MarkEmailLoggedIn(email:str,rt:str):
+#     try:
+#         Insert = LoginSessions(email=email,RefreshToken=rt)
+#         with Session(engine) as session:
+#             session.add(Insert)
+#             session.commit()
+#             session.close()
+
+#         return "Inserted"
+#     except:
+#         raise
 
 
 
 @authrouter.post("/login")
 async def LoginRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_settings)):
     try:
-
-        # is_suspended_redis = redisConnect.get(f"{userCred.email}_is_suspend")
-
         is_account_suspended = await VerifyAccountStatus(str(userCred.email))
-
         if is_account_suspended is not None:
             return JSONResponse(
                     status_code=status.HTTP_403_FORBIDDEN,
                     content="Account is Suspended"
                 )
-            
 
     except Exception as e:
         print(e)
@@ -119,6 +127,13 @@ async def LoginRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_s
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content="please try again"
         )
+
+    if redisConnect.get(f"{userCred.email}_already_loggedin") is not None:
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content="You already loggedin on other device"
+        )
+        
 
     try:
         makeRequest = ForwardRequestToServices(f"{authurl}/login",{"email":userCred.email,"password":userCred.password},{"x-internal-secret":env.internal_token})
@@ -130,7 +145,9 @@ async def LoginRoute(res:Response,userCred:UserCred,env:Settings = Depends(get_s
 
             jsonResponse = await ReturnJSONResponse(response,tokens['accesstoken'],tokens['refreshtoken'],env)
 
-            redisConnect.hset(f"{userCred.email}_is_logged_in",mapping={'at':tokens['accesstoken'],'rt':tokens['refreshtoken']})
+            # marklogin = await MarkEmailLoggedIn(userCred.email,tokens['refreshtoken'])
+
+            redisConnect.set(f"{userCred.email}_already_loggedin",tokens['refreshtoken']);
             
             return jsonResponse
             
